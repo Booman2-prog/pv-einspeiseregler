@@ -1,0 +1,7 @@
+flask
+# optional: robuster Webserver statt des Flask-Entwicklungsservers (apt: python3-waitress)
+# waitress
+# optional, nur fuer den Steuerbox-Eingang am GPIO (auf Raspberry Pi OS vorinstalliert)
+# gpiozero
+# nur fuer die Tests
+pytest

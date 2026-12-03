@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PV-Einspeiseregler</title>
+<style>
+  :root { --gruen:#2e9d4f; --gelb:#e0a100; --rot:#d33; --blau:#2a6fdb; --grau:#777; --hg:#f4f6f8; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Segoe UI, Arial, sans-serif; margin: 0; background: var(--hg); color: #222; }
+  header { background: #1f2d3d; color: #fff; padding: .6rem 1rem; display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; }
+  header b { font-size: 1.1rem; margin-right: 1rem; }
+  header a { color: #cfd8e3; text-decoration: none; padding: .3rem .5rem; border-radius: 4px; }
+  header a.aktiv, header a:hover { background: #34495e; color: #fff; }
+  .modus { margin-left: auto; padding: .25rem .6rem; border-radius: 4px; font-weight: 600; text-transform: uppercase; font-size: .85rem; }
+  .modus.automatik { background: var(--gruen); } .modus.halbautomatik { background: var(--blau); }
+  .modus.simulation { background: var(--gelb); color: #000; } .modus.aus { background: var(--grau); }
+  main { padding: 1rem; max-width: 1400px; margin: auto; }
+  .karte { background: #fff; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .karte h2 { margin: 0 0 .7rem; font-size: 1.05rem; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+  .warnung { background: #fff3cd; border-left: 4px solid var(--gelb); padding: .5rem .8rem; margin: .3rem 0; border-radius: 4px; }
+  .fehler { background: #fde2e2; border-left: 4px solid var(--rot); padding: .5rem .8rem; margin: .3rem 0; border-radius: 4px; }
+  .ok { background: #e3f6e8; border-left: 4px solid var(--gruen); padding: .5rem .8rem; margin: .3rem 0; border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; } td, th { padding: .25rem .4rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+  th { color: #555; font-weight: 600; }
+  button, .knopf { background: var(--blau); color: #fff; border: 0; padding: .45rem .9rem; border-radius: 5px; cursor: pointer; font-size: .95rem; }
+  button.zweit { background: #e7ecf3; color: #222; } button.gefahr { background: var(--rot); }
+  button:disabled { background: #bbb; cursor: not-allowed; }
+  input, select { padding: .35rem; border: 1px solid #ccc; border-radius: 4px; font-size: .95rem; }
+  input[type=number] { width: 8rem; }
+  .klein { font-size: .85rem; color: #666; }
+  .zahl { font-variant-numeric: tabular-nums; }
+  pre { background: #f6f8fa; padding: .6rem; border-radius: 4px; overflow: auto; font-size: .82rem; max-height: 400px; }
+</style>
+</head>
+<body>
+<header>
+  <b>PV-Einspeiseregler</b>
+  <a href="/" class="{{ 'aktiv' if seite=='status' }}">Status</a>
+  <a href="/steuerung" class="{{ 'aktiv' if seite=='steuerung' }}">Steuerung</a>
+  <a href="/config" class="{{ 'aktiv' if seite=='config' }}">Konfiguration</a>
+  <a href="/diagnose" class="{{ 'aktiv' if seite=='diagnose' }}">Diagnose &amp; Tests</a>
+  <span id="modus" class="modus {{ betriebsart }}">{{ betriebsart }}</span>
+</header>
+<main>
+{% if ohne_passwort %}<div class="fehler">Kein Passwort gesetzt - jeder im Netzwerk kann die Anlage steuern. Bitte unter <a href="/config#web">Konfiguration</a> ein Passwort vergeben.</div>{% endif %}
+{% block inhalt %}{% endblock %}
+</main>
+<script>
+const kw = (w, d=1) => (w === null || w === undefined) ? '–' : (w/1000).toLocaleString('de-DE', {minimumFractionDigits:d, maximumFractionDigits:d}) + ' kW';
+async function post(url, daten) {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'fetch'}, body: JSON.stringify(daten||{})});
+  const j = await r.json().catch(() => ({ok:false, fehler:'HTTP '+r.status}));
+  return j;
+}
+function modusAnzeigen(m) { const e=document.getElementById('modus'); e.textContent=m; e.className='modus '+m; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function tabelle(obj) {
+  if (obj === null || typeof obj !== 'object') return esc(obj);
+  let h = '<table>';
+  for (const [k,v] of Object.entries(obj)) {
+    if (k === 'punkte') continue;
+    let w = (v !== null && typeof v === 'object') ? (Array.isArray(v) && v.every(x => typeof x !== 'object') ? esc(v.join(', ')) : tabelle(v)) : esc(v);
+    h += `<tr><th>${esc(k)}</th><td>${w}</td></tr>`;
+  }
+  return h + '</table>';
+}
+</script>
+{% block skript %}{% endblock %}
+</body>
+</html>

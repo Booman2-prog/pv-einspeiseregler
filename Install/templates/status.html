@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block inhalt %}
+<div id="warnungen"></div>
+<div class="raster" style="grid-template-columns: minmax(340px, 1.2fr) minmax(300px, .8fr);">
+  <div class="karte">
+    <h2>Energiefluss</h2>
+    <svg id="fluss" viewBox="0 0 760 380" style="width:100%; max-height:420px; font-size:14px;">
+      <defs>
+        <marker id="pfeil" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+      </defs>
+      <style>
+        .box { fill:#fff; stroke:#8a99a8; stroke-width:1.5; rx:8; }
+        .titel { font-weight:600; } .wert { font-size:18px; font-weight:700; } .neben { fill:#666; font-size:12px; }
+        .ltg { stroke-width:5; fill:none; } .gruen { stroke:#2e9d4f; } .gelb { stroke:#e0a100; } .rot { stroke:#d33; } .grau { stroke:#bbb; }
+      </style>
+      <rect class="box" x="310" y="8" width="140" height="54"/>
+      <text x="380" y="30" text-anchor="middle" class="titel">Netz</text>
+      <text x="380" y="50" text-anchor="middle" class="neben" id="t_pave">Pav,e –</text>
+
+      <path id="l_nap" class="ltg grau" d="M380,62 L380,120"/>
+      <text x="392" y="88" class="wert" id="t_e">–</text>
+      <text x="392" y="106" class="neben" id="t_equelle">ZIEHL</text>
+
+      <path class="ltg grau" d="M150,120 L610,120" style="stroke:#8a99a8;stroke-width:3"/>
+
+      <path id="l_voll" class="ltg grau" d="M150,120 L150,200"/>
+      <rect class="box" x="60" y="200" width="180" height="78"/>
+      <text x="150" y="222" text-anchor="middle" class="titel" id="n_voll">Volleinspeiser</text>
+      <text x="150" y="246" text-anchor="middle" class="wert" id="t_voll">–</text>
+      <text x="150" y="266" text-anchor="middle" class="neben" id="t_voll_g">–</text>
+
+      <path id="l_sm" class="ltg grau" d="M610,120 L610,200"/>
+      <text x="622" y="152" class="wert" id="t_sm">–</text>
+      <text x="622" y="170" class="neben">Smart Meter</text>
+      <rect class="box" x="520" y="200" width="180" height="78"/>
+      <text x="610" y="222" text-anchor="middle" class="titel" id="n_ue">Ueberschuss</text>
+      <text x="610" y="246" text-anchor="middle" class="wert" id="t_ue">–</text>
+      <text x="610" y="266" text-anchor="middle" class="neben" id="t_ue_g">–</text>
+
+      <path class="ltg grau" id="l_haus" d="M560,278 L500,320"/>
+      <rect class="box" x="400" y="320" width="150" height="54"/>
+      <text x="475" y="341" text-anchor="middle" class="titel">Haus</text>
+      <text x="475" y="363" text-anchor="middle" class="wert" id="t_haus">–</text>
+
+      <path class="ltg grau" id="l_bat" d="M660,278 L680,320"/>
+      <rect class="box" x="600" y="320" width="150" height="54"/>
+      <text x="675" y="341" text-anchor="middle" class="titel" id="n_bat">Batterie</text>
+      <text x="675" y="363" text-anchor="middle" class="wert" id="t_bat">–</text>
+    </svg>
+  </div>
+  <div class="karte">
+    <h2>Regelung</h2>
+    <table class="zahl">
+      <tr><th>Messquelle</th><td id="r_quelle">–</td></tr>
+      <tr><th>Wirksame Grenze / Ziel</th><td id="r_ziel">–</td></tr>
+      <tr><th>Schutzstufe</th><td id="r_stufe">–</td></tr>
+      <tr><th>Grenze Ueberschuss</th><td id="r_gue">–</td></tr>
+      <tr><th>Grenze Volleinspeiser</th><td id="r_gvoll">–</td></tr>
+      <tr><th>Logziel</th><td id="r_log">–</td></tr>
+    </table>
+    <h2 style="margin-top:1rem">Warum?</h2>
+    <ul id="r_grund" class="klein"></ul>
+  </div>
+</div>
+<div class="karte">
+  <h2>Verlauf
+    <span style="float:right; font-weight:normal">
+      {% for b in ["15m","1h","6h","24h"] %}<button class="zweit bereich" data-b="{{b}}">{{b}}</button> {% endfor %}
+      <a class="knopf zweit" href="/api/verlauf.csv?bereich=24h" style="text-decoration:none">CSV</a>
+    </span>
+  </h2>
+  <div style="height:420px"><canvas id="grafik"></canvas></div>
+  <p class="klein">Linien per Klick auf die Legende ein-/ausblenden. Senkrechte Linien = Ereignisse (rot: K3/Notfall, blau: Tests/Bedienung).</p>
+</div>
+{% endblock %}
+{% block skript %}
+<script src="/static/chart.umd.min.js"></script>
+<script>
+const LINIEN = [
+  ['e_ziehl', 'Einspeisung NAP (ZIEHL)', '#d33', false, false],
+  ['e_sm', 'Smart Meter Ueberschuss-Zweig', '#e67e22', false, false],
+  ['p_voll', 'AC Volleinspeiser', '#2a6fdb', false, false],
+  ['p_ue', 'AC Ueberschuss', '#2e9d4f', false, false],
+  ['batterie_w', 'Batterie (+ laedt)', '#8e44ad', false, false],
+  ['haus', 'Hausverbrauch (berechnet)', '#795548', false, false],
+  ['grenze_ue', 'Grenze Ueberschuss', '#2e9d4f', [6,3], true],
+  ['grenze_voll', 'Grenze Volleinspeiser', '#2a6fdb', [6,3], true],
+  ['hand_ue', 'Handvorgabe Ueberschuss', '#16a085', [2,3], true],
+  ['pave', 'Erlaubte Einspeisung', '#000', [10,4], true],
+  ['ziel', 'Ziel', '#999', [4,4], true],
+];
+const ereignisPlugin = {
+  id: 'ereignisse',
+  afterDatasetsDraw(chart) {
+    const ev = chart.$ereignisse || []; const x = chart.scales.x; const {top, bottom} = chart.chartArea; const c = chart.ctx;
+    c.save();
+    for (const e of ev) {
+      const px = x.getPixelForValue(e.t*1000); if (px < chart.chartArea.left || px > chart.chartArea.right) continue;
+      c.strokeStyle = (e.art==='k3'||e.art==='notfall'||e.art==='schutz') ? '#d33' : (e.art==='warnung' ? '#e0a100' : '#2a6fdb');
+      c.setLineDash([3,3]); c.beginPath(); c.moveTo(px, top); c.lineTo(px, bottom); c.stroke();
+    }
+    c.restore();
+  }
+};
+const grafik = new Chart(document.getElementById('grafik'), {
+  type: 'line',
+  data: { datasets: LINIEN.map(([f, l, farbe, dash, stufe]) => ({
+    label: l, feld: f, borderColor: farbe, backgroundColor: farbe, borderDash: dash || [], stepped: stufe,
+    pointRadius: 0, borderWidth: (f==='e_ziehl') ? 2.5 : 1.6, spanGaps: false, data: [] })) },
+  options: {
+    animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
+    interaction: { mode: 'index', intersect: false },
+    scales: {
+      x: { type: 'linear', ticks: { callback: v => new Date(v).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) } },
+      y: { title: { display: true, text: 'kW' }, ticks: { callback: v => (v/1000).toLocaleString('de-DE') } }
+    },
+    plugins: {
+      tooltip: { callbacks: {
+        title: it => it.length ? new Date(it[0].parsed.x).toLocaleTimeString('de-DE') : '',
+        label: it => `${it.dataset.label}: ${kw(it.parsed.y, 2)}`,
+        afterBody: it => { if (!it.length) return ''; const t = it[0].parsed.x/1000; return (grafik.$ereignisse||[]).filter(e => Math.abs(e.t - t) < 5).map(e => '⚑ ' + e.text); }
+      } }
+    }
+  },
+  plugins: [ereignisPlugin]
+});
+let bereich = '15m';
+async function verlauf() {
+  const d = await (await fetch('/api/verlauf?bereich=' + bereich)).json();
+  for (const ds of grafik.data.datasets) ds.data = d.punkte.map(p => ({x: p.t*1000, y: p[ds.feld]}));
+  grafik.$ereignisse = d.ereignisse;
+  const keineDaten = LINIEN.filter(([f]) => !d.punkte.some(p => p[f] !== null)).map(([f]) => f);
+  grafik.data.datasets.forEach(ds => { if (keineDaten.includes(ds.feld)) ds.label = ds.label.replace(/ \(keine Daten\)$/, '') + ' (keine Daten)'; else ds.label = ds.label.replace(/ \(keine Daten\)$/, ''); });
+  grafik.update('none');
+}
+document.querySelectorAll('.bereich').forEach(b => b.onclick = () => { bereich = b.dataset.b; verlauf(); });
+
+function setze(id, text) { document.getElementById(id).textContent = text; }
+function farbe(id, klasse) { document.getElementById(id).setAttribute('class', 'ltg ' + klasse); }
+function richtung(w, plus, minus) { return w === null ? '' : (w >= 0 ? plus : minus); }
+
+async function live() {
+  let s;
+  try { s = await (await fetch('/api/live')).json(); } catch (e) { setze('r_quelle', 'keine Verbindung zum Programm'); return; }
+  modusAnzeigen(s.probelauf ? 'probelauf' : s.betriebsart);
+  document.getElementById('warnungen').innerHTML = s.warnungen.map(w => `<div class="warnung">${esc(w)}</div>`).join('')
+    + (s.test ? `<div class="fehler">Test laeuft: ${esc(s.test.name)} - <a href="/diagnose">Diagnose</a></div>` : '');
+  setze('t_pave', `Pav,e ${kw(s.pave)} · Ziel ${kw(s.ziel)}`);
+  setze('t_e', s.e === null ? 'keine Messung' : richtung(s.e, '↑ ', '↓ ') + kw(Math.abs(s.e)));
+  setze('t_equelle', s.messquelle + (s.e !== null ? (s.e >= 0 ? ' · Einspeisung' : ' · Bezug') : ''));
+  farbe('l_nap', s.e === null ? 'rot' : (s.e > s.pave ? 'rot' : (s.e > s.ziel - 1000 ? 'gelb' : 'gruen')));
+  setze('n_voll', s.namen.volleinspeiser); setze('n_ue', s.namen.ueberschuss);
+  setze('t_voll', s.p_voll === null ? 'nicht erreichbar' : kw(s.p_voll));
+  setze('t_voll_g', (s.grenze_voll === null ? 'frei (Vorrang)' : 'Grenze ' + kw(s.grenze_voll)) + (s.st.volleinspeiser ? ' · ' + s.st.volleinspeiser : ''));
+  farbe('l_voll', s.p_voll === null ? 'rot' : (s.grenze_voll === null ? 'gruen' : 'rot'));
+  setze('t_ue', s.p_ue === null ? 'nicht erreichbar' : kw(s.p_ue));
+  setze('t_ue_g', (s.grenze_ue === null ? 'keine Grenze' : 'Grenze ' + kw(s.grenze_ue)) + (s.st.ueberschuss ? ' · ' + s.st.ueberschuss : ''));
+  const begrenzt = s.grenze_ue !== null && s.p_ue !== null && s.p_ue > s.grenze_ue - 300;
+  farbe('l_sm', s.p_ue === null ? 'rot' : (begrenzt ? 'gelb' : 'gruen'));
+  setze('t_sm', s.e_sm === null ? 'keine Daten' : richtung(s.e_sm, '↑ ', '↓ ') + kw(Math.abs(s.e_sm)));
+  setze('t_haus', s.haus === null ? '–' : kw(s.haus));
+  farbe('l_haus', s.haus === null ? 'grau' : 'gruen');
+  if (s.batterie_w === null || s.batterie_w === undefined) { setze('t_bat', 'keine'); farbe('l_bat', 'grau'); }
+  else { setze('t_bat', (s.batterie_w >= 0 ? '+' : '') + kw(s.batterie_w) + (s.soc !== null && s.soc !== undefined ? ` · ${Math.round(s.soc)} %` : ''));
+         farbe('l_bat', Math.abs(s.batterie_w) < 50 ? 'grau' : 'gruen'); }
+  setze('r_quelle', s.messquelle);
+  setze('r_ziel', `${kw(s.pave)} / ${kw(s.ziel)}`);
+  setze('r_stufe', ['0 (normal)', '1 (Schnellschutz)', '2 (nur Hausverbrauch)', '3 (Notfall Volleinspeiser)'][s.stufe] || s.stufe);
+  const gs = r => { const g = s.geschrieben[r]; return g ? ` · geschrieben ${kw(g.w)} (${g.pct.toFixed(1)} %, ${Math.round(g.dauer_ms)} ms)` : ''; };
+  setze('r_gue', (s.grenze_ue === null ? 'keine' : kw(s.grenze_ue)) + gs('ueberschuss'));
+  setze('r_gvoll', (s.grenze_voll === null ? 'frei' : kw(s.grenze_voll)) + gs('volleinspeiser'));
+  setze('r_log', s.logziel);
+  document.getElementById('r_grund').innerHTML = s.begruendung.map(b => `<li>${esc(b)}</li>`).join('');
+}
+live(); verlauf();
+setInterval(live, 1000); setInterval(verlauf, 5000);
+</script>
+{% endblock %}

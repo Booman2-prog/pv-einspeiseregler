@@ -1,0 +1,25 @@
+[Unit]
+Description=PV-Einspeiseregler (Fronius / ZIEHL EFR4002IP)
+# erst starten, wenn das Netzwerk steht (ZIEHL, Wechselrichter)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Type=notify + WatchdogSec: das Programm meldet sich jede Regelsekunde bei systemd.
+# Haengt die Regelung, wird der Dienst nach 10 s neu gestartet.
+Type=notify
+NotifyAccess=main
+WatchdogSec=10
+User=homeserver
+# Laeuft direkt aus dem geklonten Repository - Update per "git pull".
+# config.json, zustand.json und logs/ liegen im selben Ordner, sind aber nicht im
+# Repository und werden von "git pull" daher nie ueberschrieben.
+WorkingDirectory=/home/homeserver/pv-einspeiseregler/Install
+ExecStart=/usr/bin/python3 /home/homeserver/pv-einspeiseregler/Install/regler.py
+Restart=always
+RestartSec=3
+# Ausgaben sofort ins Systemprotokoll (journalctl), nicht gepuffert
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block inhalt %}
+{% if meldung %}<div class="{{ 'fehler' if fehler else 'ok' }}">{{ meldung }}</div>{% endif %}
+<form method="post">
+  <p><button type="submit">Speichern</button> <span class="klein">Aenderungen wirken sofort (ausser Web-Port). Die vorige Version bleibt als config.json.bak erhalten. Bei geaenderter IP/Port/Unit-ID wird die Verbindung neu aufgebaut.</span></p>
+  <div class="raster">
+  {% for gruppe, (titel, felder) in schema.items() %}
+    <div class="karte" id="{{ gruppe }}">
+      <h2>{{ titel }}</h2>
+      <table>
+      {% for schluessel, typ, std, mini, maxi, bez, hilfe in felder %}
+        {% set name = gruppe ~ '.' ~ schluessel %}
+        {% set wert = werte[gruppe][schluessel] %}
+        <tr>
+          <th style="width:45%"><label for="{{ name }}">{{ bez }}</label>{% if hilfe %}<br><span class="klein" style="font-weight:normal">{{ hilfe }}</span>{% endif %}</th>
+          <td>
+          {% if typ == 'bool' %}
+            <input type="checkbox" id="{{ name }}" name="{{ name }}" {{ 'checked' if wert }}>
+          {% elif typ.startswith('auswahl:') %}
+            <select id="{{ name }}" name="{{ name }}">
+              {% for o in typ[8:].split('|') %}<option {{ 'selected' if wert == o }}>{{ o }}</option>{% endfor %}
+            </select>
+          {% elif typ == 'passwort' %}
+            <input type="password" id="{{ name }}" name="{{ name }}" autocomplete="new-password" placeholder="unveraendert">
+          {% else %}
+            <input type="text" id="{{ name }}" name="{{ name }}" value="{{ wert }}" style="width:11rem"
+                   {% if typ in ('int','float') %}inputmode="decimal"{% endif %}>
+            {% if mini is not none %}<span class="klein">{{ mini }}–{{ maxi }}</span>{% endif %}
+          {% endif %}
+          {% if fehler.get(name) %}<div class="fehler">{{ fehler[name] }}</div>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </table>
+      {% if gruppe in ('ziehl', 'volleinspeiser', 'ueberschuss') %}
+        <p><button type="button" class="zweit testknopf" data-rolle="{{ gruppe }}">Verbindung testen (mit eingegebenen Werten)</button></p>
+        <div id="test_{{ gruppe }}"></div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <p><button type="submit">Speichern</button></p>
+</form>
+{% endblock %}
+{% block skript %}
+<script>
+document.querySelectorAll('.testknopf').forEach(b => b.onclick = async () => {
+  const g = b.dataset.rolle, v = n => document.getElementById(g + '.' + n).value;
+  const ziel = document.getElementById('test_' + g);
+  ziel.innerHTML = '<div class="klein">teste …</div>';
+  const j = await post('/api/diagnose/verbindung', {rolle: g, ip: v('ip'), port: v('port'), unit: v('unit')});
+  const e = j.ergebnis || {};
+  ziel.innerHTML = j.ok && e.ok ? `<div class="ok">${esc(e.antwort)} (${e.antwortzeit_ms} ms)</div>` : `<div class="fehler">${esc(e.fehler || j.fehler)}</div>`;
+});
+</script>
+{% endblock %}

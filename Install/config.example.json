@@ -1,0 +1,99 @@
+{
+  "netz": {
+    "pave_w": 40000,
+    "reserve_w": 1500,
+    "pave_aus_ziehl": true
+  },
+  "ziehl": {
+    "ip": "192.168.1.50",
+    "port": 502,
+    "unit": 1,
+    "quelle": "eigen",
+    "register_p": 194,
+    "wortfolge": "low_zuerst",
+    "vorzeichen": "auto",
+    "sunspec_einspeisung_positiv": true,
+    "pave_register": 555,
+    "pave_k3_ein_faktor": 0.98,
+    "k3_register": 0,
+    "k3_wert_abgeschaltet": 0,
+    "timeout_s": 0.5,
+    "versuche": 2,
+    "takt_s": 0.2,
+    "max_alter_s": 1.0,
+    "null_warnung_s": 30
+  },
+  "volleinspeiser": {
+    "name": "Verto (Volleinspeiser)",
+    "ip": "192.168.1.51",
+    "port": 502,
+    "unit": 1,
+    "meter_unit": -1,
+    "nennleistung_w": 33300,
+    "bezugsleistung_w": 0,
+    "schreiben_erlaubt": true,
+    "timeout_s": 1.0,
+    "versuche": 2,
+    "takt_s": 1.0,
+    "max_alter_s": 3.0
+  },
+  "ueberschuss": {
+    "name": "Verto Plus (Ueberschuss)",
+    "ip": "192.168.1.52",
+    "port": 502,
+    "unit": 1,
+    "meter_unit": 0,
+    "nennleistung_w": 33300,
+    "bezugsleistung_w": 0,
+    "schreiben_erlaubt": true,
+    "timeout_s": 1.0,
+    "versuche": 2,
+    "takt_s": 1.0,
+    "max_alter_s": 3.0
+  },
+  "regelung": {
+    "takt_s": 1.0,
+    "rampe_hoch_w_s": 2000,
+    "schreib_min_aenderung_w": 300,
+    "lebenszeichen_s": 30,
+    "haus_max_w": 10000,
+    "haus_immer_decken": true,
+    "schutz_toleranz_w": 200,
+    "schutz_reserve_w": 500,
+    "eskalation_stufe2_s": 1.0,
+    "eskalation_stufe3_s": 2.0,
+    "voll_freigabe_abstand_w": 500
+  },
+  "ausfall": {
+    "rueckfall_ue_w": 6700,
+    "rueckfall_voll_w": 20000,
+    "sm_max_alter_s": 3.0,
+    "halbauto_schutz": true
+  },
+  "k3": {
+    "kuerzeste_zeit_s": 3.0,
+    "erkennung_min_w": 2000,
+    "fenster_s": 5,
+    "nachlauf_s": 600,
+    "extra_reserve_w": 2000
+  },
+  "steuerbox": {
+    "aktiv": false,
+    "gpio": 17,
+    "aktiv_bei": "high"
+  },
+  "logging": {
+    "ziel": "pi",
+    "pi_pfad": "logs",
+    "usb_pfad": "/media/usb",
+    "level": "INFO",
+    "max_mb": 2,
+    "anzahl": 3,
+    "csv": false
+  },
+  "web": {
+    "port": 5000,
+    "benutzer": "admin",
+    "passwort": ""
+  }
+}

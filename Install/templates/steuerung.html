@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block inhalt %}
+<div class="karte">
+  <h2>Betriebsart</h2>
+  <p>
+    <button data-m="automatik" class="bm">Automatik</button>
+    <button data-m="halbautomatik" class="bm">Halbautomatik</button>
+    <button data-m="simulation" class="bm zweit">Simulation</button>
+    <button data-m="aus" class="bm gefahr">Aus</button>
+  </p>
+  <table class="klein">
+    <tr><th>Automatik</th><td>Der Regler berechnet die Grenzen und schreibt sie an die Wechselrichter.</td></tr>
+    <tr><th>Halbautomatik</th><td>Du gibst die Grenzen unten vor, sie werden sofort gesendet. Der Schutz bleibt aktiv: steigt die Einspeisung ueber die erlaubte Einspeisung, wird automatisch abgeregelt.</td></tr>
+    <tr><th>Simulation</th><td>Der Regler rechnet nur und zeigt an, es wird nichts geschrieben (zuletzt geschriebene Grenzen bleiben im Wechselrichter stehen).</td></tr>
+    <tr><th>Aus</th><td>Keine Regelung, die vom Programm gesetzten Begrenzungen werden aufgehoben. Nur hier sind Schreibtests moeglich.</td></tr>
+  </table>
+  <div id="bm_meldung"></div>
+</div>
+
+<div class="karte" id="hand">
+  <h2>Halbautomatik: Grenzen vorgeben</h2>
+  <p class="klein">Leer lassen = Begrenzung aufheben. Die Begrenzungen des Netzbetreibers (z. B. 60 %, Steuerbox) bleiben im Wechselrichter immer wirksam.</p>
+  <table class="zahl">
+    <tr><th></th><th>Aktuell (AC)</th><th>Vorgabe [kW]</th><th></th><th>Im WR gelesen</th></tr>
+    {% for r in ['ueberschuss', 'volleinspeiser'] %}
+    <tr>
+      <th>{{ cfg[r].name }}{% if not cfg[r].schreiben_erlaubt %}<br><span class="klein">(Schreiben gesperrt)</span>{% endif %}</th>
+      <td id="p_{{r}}">–</td>
+      <td><input type="number" step="0.1" min="0" max="{{ (cfg[r].nennleistung_w/1000)|round(1) }}" id="h_{{r}}"></td>
+      <td><input type="range" min="0" max="{{ cfg[r].nennleistung_w|int }}" step="100" id="s_{{r}}" style="width:14rem"></td>
+      <td id="g_{{r}}">–</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p><button id="senden">An Wechselrichter senden</button> <span id="h_hinweis" class="klein"></span></p>
+  <div id="h_meldung"></div>
+</div>
+{% endblock %}
+{% block skript %}
+<script>
+const ROLLEN = ['ueberschuss', 'volleinspeiser'];
+let status = null, eingabeAktiv = {};
+document.querySelectorAll('.bm').forEach(b => b.onclick = async () => {
+  const m = b.dataset.m;
+  const text = {automatik: 'Automatik starten? Der Regler schreibt Grenzen an die Wechselrichter.',
+    halbautomatik: 'Halbautomatik starten? Die aktuellen Grenzen werden als Vorgabe uebernommen.',
+    simulation: 'Simulation: Es wird nicht mehr geregelt. Schutz nur noch durch ZIEHL K3. Fortfahren?',
+    aus: 'Aus: Regelung beenden und Begrenzungen aufheben. Schutz nur noch durch ZIEHL K3. Fortfahren?'}[m];
+  if (!confirm(text)) return;
+  const j = await post('/api/betriebsart', {betriebsart: m});
+  document.getElementById('bm_meldung').innerHTML = j.ok ? `<div class="ok">Betriebsart: ${esc(j.betriebsart)}</div>` : `<div class="fehler">${esc(j.fehler)}</div>`;
+  live();
+});
+for (const r of ROLLEN) {
+  const h = document.getElementById('h_'+r), s = document.getElementById('s_'+r);
+  s.oninput = () => { h.value = (s.value/1000).toFixed(1); eingabeAktiv[r] = true; pruefe(); };
+  h.oninput = () => { s.value = h.value * 1000; eingabeAktiv[r] = true; pruefe(); };
+}
+function wert(r) { const v = document.getElementById('h_'+r).value; return v === '' ? null : parseFloat(v) * 1000; }
+function pruefe() {
+  if (!status) return;
+  const ue = wert('ueberschuss') ?? {{ cfg.ueberschuss.nennleistung_w }}, voll = wert('volleinspeiser') ?? {{ cfg.volleinspeiser.nennleistung_w }};
+  const moeglich = voll + ue - (status.haus || 0);
+  document.getElementById('h_hinweis').innerHTML = moeglich > status.pave
+    ? `<span style="color:#d33">Achtung: moegliche Einspeisung ${kw(moeglich)} &gt; erlaubt ${kw(status.pave)} - der Schutz wuerde eingreifen.</span>` : '';
+}
+document.getElementById('senden').onclick = async () => {
+  const j = await post('/api/hand', {ueberschuss: fmt(wert('ueberschuss')), volleinspeiser: fmt(wert('volleinspeiser'))});
+  const el = document.getElementById('h_meldung');
+  if (!j.ok) { el.innerHTML = `<div class="fehler">${esc(j.fehler)}</div>`; return; }
+  el.innerHTML = Object.entries(j.ergebnis).map(([r, e]) => {
+    const g = e.gelesen || {};
+    const ok = !e.fehler && !g.fehler;
+    return `<div class="${ok ? 'ok' : 'fehler'}">${esc(r)}: Vorgabe ${e.soll_w === null ? 'frei' : kw(e.soll_w)} – `
+      + (g.fehler ? 'Lesen: ' + esc(g.fehler) : `bestaetigt: ${g.ena ? g.pct.toFixed(1) + ' %' : 'keine Begrenzung'}`) + (e.fehler ? ' – ' + esc(e.fehler) : '') + '</div>';
+  }).join('');
+  eingabeAktiv = {};
+};
+function fmt(w) { return w === null ? '' : w / 1000; }
+async function live() {
+  status = await (await fetch('/api/live')).json();
+  modusAnzeigen(status.betriebsart);
+  const halb = status.betriebsart === 'halbautomatik';
+  document.getElementById('hand').style.opacity = halb ? 1 : .5;
+  document.getElementById('senden').disabled = !halb;
+  for (const r of ROLLEN) {
+    document.getElementById('p_'+r).textContent = kw(r === 'ueberschuss' ? status.p_ue : status.p_voll);
+    const st = status.steuer[r] || {};
+    document.getElementById('g_'+r).textContent = st.fehler ? st.fehler : (st.ena === undefined ? '–' : (st.ena ? st.pct.toFixed(1) + ' %' : 'keine Modbus-Begrenzung'));
+    if (!eingabeAktiv[r] && halb) {
+      const v = r === 'ueberschuss' ? status.hand_ue : status.hand_voll;
+      document.getElementById('h_'+r).value = v === null ? '' : (v/1000).toFixed(1);
+      document.getElementById('s_'+r).value = v === null ? document.getElementById('s_'+r).max : v;
+    }
+  }
+  pruefe();
+}
+live(); setInterval(live, 2000);
+</script>
+{% endblock %}

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block inhalt %}
+<div class="raster">
+  <div class="karte">
+    <h2>Lesetests (jederzeit, ohne Risiko)</h2>
+    <table>
+      <tr><th>ZIEHL</th><td>
+        <button class="zweit lt" data-art="verbindung" data-rolle="ziehl">Verbindung</button>
+        <button class="zweit lt" data-art="ziehl" data-rolle="ziehl">Register &amp; Vergleich eigen/SunSpec</button></td></tr>
+      {% for r in ['volleinspeiser', 'ueberschuss'] %}
+      <tr><th>{{ cfg[r].name }}</th><td>
+        <button class="zweit lt" data-art="verbindung" data-rolle="{{r}}">Verbindung</button>
+        <button class="zweit lt" data-art="scan" data-rolle="{{r}}">SunSpec-Scan</button>
+        <button class="zweit lt" data-art="steuerregister" data-rolle="{{r}}">Steuerregister</button></td></tr>
+      {% endfor %}
+      <tr><th>Smart Meter</th><td><button class="zweit lt" data-art="smartmeter" data-rolle="ueberschuss">Suchen &amp; lesen</button></td></tr>
+      <tr><th>Plausibilitaet</th><td><button class="zweit lt" data-art="plausibilitaet" data-rolle="ueberschuss">ZIEHL vs. Volleinspeiser + Smart Meter</button></td></tr>
+      <tr><th>Ausfall simulieren</th><td>
+        <select id="szenario">
+          <option value="ziehl">ZIEHL faellt aus</option>
+          <option value="smartmeter">Smart Meter faellt aus</option>
+          <option value="ziehl_und_smartmeter">ZIEHL und Smart Meter fallen aus</option>
+          <option value="ueberschuss">Ueberschuss-WR nicht erreichbar</option>
+          <option value="alles">Alles ausser Volleinspeiser faellt aus</option>
+        </select>
+        <button class="zweit lt" data-art="ausfall" data-rolle="ueberschuss">Durchrechnen (5 s)</button>
+        <div class="klein">Rechnet nur - es wird nichts geschrieben.</div></td></tr>
+    </table>
+    <div id="lt_ergebnis"></div>
+  </div>
+
+  <div class="karte">
+    <h2>Schreibtests (nur in Betriebsart „Aus“)</h2>
+    <div id="sperre" class="warnung" style="display:none"></div>
+    <h3 style="font-size:1rem">Leistungsbegrenzung testen</h3>
+    <p>
+      <select id="tb_rolle">
+        {% for r in ['ueberschuss', 'volleinspeiser'] %}<option value="{{r}}">{{ cfg[r].name }}{{ ' (gesperrt)' if not cfg[r].schreiben_erlaubt }}</option>{% endfor %}
+      </select>
+      auf <input type="number" id="tb_pct" value="50" min="0" max="100" step="1" style="width:5rem"> %
+      fuer <input type="number" id="tb_dauer" value="60" min="5" max="600" style="width:5rem"> s
+      <button id="tb_start" class="schreib">Starten</button>
+    </p>
+    <p class="klein">Vorher wird der Zustand gesichert und danach wiederhergestellt. Sicherheitsnetz: Rueckfall-Timer = Dauer + 60 s. Gemessen werden Annahme des Befehls, Reaktionszeit, Ueberschwingen, Batterieladung.</p>
+
+    <h3 style="font-size:1rem">Regler-Probelauf mit virtueller Grenze</h3>
+    <p>
+      Grenze <input type="number" id="pl_pave" value="3" step="0.1" style="width:5rem"> kW
+      fuer <input type="number" id="pl_dauer" value="600" min="60" max="3600" style="width:5rem"> s,
+      Messung <select id="pl_quelle"><option value="ziehl">ZIEHL</option><option value="smartmeter">Ersatz (Smart Meter)</option></select>
+    </p>
+    <p>Lastabwurf-Test: nach <input type="number" id="pl_sprung_s" placeholder="–" style="width:5rem"> s Grenze auf
+      <input type="number" id="pl_sprung_kw" placeholder="–" step="0.1" style="width:5rem"> kW senken
+      <button id="pl_start" class="schreib">Probelauf starten</button></p>
+    <p class="klein">Die Automatik regelt mit der virtuellen Grenze (Schutzkette inklusive). Danach automatisch zurueck auf „Aus“. Ergebnis: Zeit ueber der Grenze, laengste Ueberschreitung, Rueckkehrzeit nach dem Sprung im Vergleich zur K3-Zeit.</p>
+
+    <div id="lauf" style="display:none">
+      <div class="warnung"><b id="lauf_name"></b> – <span id="lauf_meldung"></span> <button class="gefahr" id="abbruch">Abbrechen</button></div>
+      <div style="height:260px"><canvas id="testgrafik"></canvas></div>
+    </div>
+    <div id="sw_ergebnis"></div>
+  </div>
+</div>
+
+<div class="karte">
+  <h2>Letzte Ergebnisse <a class="knopf zweit" style="text-decoration:none; float:right" href="/api/test/ergebnisse?download=1">JSON herunterladen</a></h2>
+  <div id="ergebnisse"></div>
+</div>
+{% endblock %}
+{% block skript %}
+<script src="/static/chart.umd.min.js"></script>
+<script>
+function zeige(ziel, j) {
+  const e = j.ergebnis || j;
+  document.getElementById(ziel).innerHTML = `<div class="${j.ok && e.ok !== false ? 'ok' : 'fehler'}">${esc(e.test || '')} ${j.ok ? '' : esc(j.fehler)}</div>` + (j.ok ? tabelle(e) : '');
+}
+document.querySelectorAll('.lt').forEach(b => b.onclick = async () => {
+  document.getElementById('lt_ergebnis').innerHTML = '<p class="klein">laeuft …</p>';
+  const j = await post('/api/diagnose/' + b.dataset.art, {rolle: b.dataset.rolle, szenario: document.getElementById('szenario').value});
+  zeige('lt_ergebnis', j); ergebnisse();
+});
+document.getElementById('tb_start').onclick = async () => {
+  const r = document.getElementById('tb_rolle'), pct = document.getElementById('tb_pct').value, d = document.getElementById('tb_dauer').value;
+  if (!confirm(`${r.options[r.selectedIndex].text} wird fuer ${d} s auf ${pct} % begrenzt. Starten?`)) return;
+  const j = await post('/api/test/begrenzung', {rolle: r.value, pct: pct, dauer_s: d});
+  if (!j.ok) zeige('sw_ergebnis', j);
+};
+document.getElementById('pl_start').onclick = async () => {
+  const v = id => document.getElementById(id).value;
+  if (!confirm(`Probelauf: Die Automatik regelt ${v('pl_dauer')} s lang auf ${v('pl_pave')} kW. Starten?`)) return;
+  const j = await post('/api/test/probelauf', {pave_kw: v('pl_pave'), dauer_s: v('pl_dauer'), quelle: v('pl_quelle'), sprung_nach_s: v('pl_sprung_s'), sprung_auf_kw: v('pl_sprung_kw')});
+  if (!j.ok) zeige('sw_ergebnis', j);
+};
+document.getElementById('abbruch').onclick = () => post('/api/test/abbrechen');
+
+const tg = new Chart(document.getElementById('testgrafik'), {
+  type: 'line', data: { datasets: [] },
+  options: { animation: false, maintainAspectRatio: false, parsing: false, interaction: {mode: 'index', intersect: false},
+    scales: { x: {type: 'linear', title: {display: true, text: 's'}}, y: {ticks: {callback: v => (v/1000).toLocaleString('de-DE') + ' kW'}} },
+    plugins: { tooltip: { callbacks: { label: it => `${it.dataset.label}: ${kw(it.parsed.y, 2)}` } } } }
+});
+function testgrafik(lauf) {
+  const p = lauf.punkte || [];
+  const reihen = lauf.art === 'begrenzung'
+    ? [['p', 'AC-Leistung', '#2e9d4f'], ['grenze', 'Grenze', '#000'], ['bat', 'Batterie', '#8e44ad']]
+    : [['e', 'Einspeisung', '#d33'], ['grenze', 'virtuelle Grenze', '#000'], ['grenze_ue', 'Grenze Ueberschuss', '#2a6fdb'], ['p_ue', 'AC Ueberschuss', '#2e9d4f']];
+  tg.data.datasets = reihen.map(([f, l, c]) => ({label: l, borderColor: c, backgroundColor: c, pointRadius: 0, borderWidth: 1.8,
+    stepped: f.startsWith('grenze'), data: p.map(x => ({x: x.t, y: x[f]}))}));
+  tg.update('none');
+}
+let warLaufend = false;
+async function lauf() {
+  const s = await (await fetch('/api/live')).json();
+  modusAnzeigen(s.probelauf ? 'probelauf' : s.betriebsart);
+  const gesperrt = s.betriebsart !== 'aus' || s.test;
+  document.querySelectorAll('.schreib').forEach(b => b.disabled = gesperrt);
+  const sp = document.getElementById('sperre');
+  sp.style.display = s.betriebsart !== 'aus' ? 'block' : 'none';
+  sp.textContent = `Gesperrt: Betriebsart ist „${s.betriebsart}“. Schreibtests nur in „Aus“ (Steuerung → Aus).`;
+  const l = (await (await fetch('/api/test/laufend')).json()).laufend;
+  document.getElementById('lauf').style.display = l ? 'block' : 'none';
+  if (l) {
+    document.getElementById('lauf_name').textContent = l.name;
+    document.getElementById('lauf_meldung').textContent = `${l.meldung}, ${Math.round(Date.now()/1000 - l.start)} / ${l.dauer_s} s`;
+    testgrafik(l); warLaufend = true;
+  } else if (warLaufend) {
+    warLaufend = false;
+    const e = (await (await fetch('/api/test/ergebnisse')).json())[0];
+    if (e) { zeige('sw_ergebnis', {ok: true, ergebnis: e}); if (e.punkte) { document.getElementById('lauf').style.display = 'block'; testgrafik({art: e.test === 'Probelauf' ? 'probelauf' : 'begrenzung', punkte: e.punkte}); document.getElementById('lauf_name').textContent = 'Ergebnis'; document.getElementById('lauf_meldung').textContent = 'beendet'; } }
+    ergebnisse();
+  }
+}
+async function ergebnisse() {
+  const liste = await (await fetch('/api/test/ergebnisse')).json();
+  document.getElementById('ergebnisse').innerHTML = liste.map(e =>
+    `<details><summary>${new Date(e.zeit*1000).toLocaleString('de-DE')} – ${esc(e.test)} ${e.rolle ? '(' + esc(e.rolle) + ')' : ''} – <b style="color:${e.ok ? '#2e9d4f' : '#d33'}">${e.ok ? 'OK' : 'Fehler'}</b></summary>${tabelle(e)}</details>`).join('') || '<p class="klein">noch keine</p>';
+}
+lauf(); ergebnisse(); setInterval(lauf, 1000);
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+# lokale Daten - nie ins Repository (Passwort-Hash, IPs, Zustand, Logs)
+Install/config.json
+Install/config.json.bak
+Install/config.json.tmp
+Install/zustand.json
+Install/zustand.json.tmp
+Install/logs/
+__pycache__/
+.pytest_cache/
+*.pyc
