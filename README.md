@@ -133,7 +133,7 @@ Die letzten 20 Ergebnisse stehen auf der Seite und als JSON-Download (Inbetriebn
 ```bash
 sudo apt install git python3-flask python3-waitress
 cd ~
-git clone <repository-url> pv-einspeiseregler
+git clone https://github.com/Booman2-prog/pv-einspeiseregler.git
 cd ~/pv-einspeiseregler/Install
 cp config.example.json config.json      # oder später über die Weboberfläche
 sudo cp einspeiseregler.service /etc/systemd/system/
