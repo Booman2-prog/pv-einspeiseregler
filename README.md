@@ -20,7 +20,7 @@ Netz ── ZIEHL EFR4002IP (Netzanschlusspunkt, Summe beider Anlagen)   ← Hau
           └── EVU-Zähler Überschuss ── Smart Meter IP ── Haus + Verto Plus + Batterie
                                          ↑ Ersatzmessung              ← SunSpec: wird geregelt
 Raspberry Pi: regler.py ──Modbus TCP──> ZIEHL, beide Wechselrichter (+ Smart Meter über den Verto Plus)
-              └─> Weboberfläche http://<pi>:5000
+              └─> Weboberfläche http://<pi>:5050
 ```
 
 Funktioniert mit Fronius **Verto / Verto Plus, GEN24 / GEN24 Plus, Tauro** und **Symo / Primo /
@@ -91,7 +91,7 @@ aktiv, werden keine Grenzen erhöht.
 
 In Simulation und Aus schützt nur noch K3 – die Weboberfläche zeigt das als Warnung.
 
-## Weboberfläche `http://<pi>:5000`
+## Weboberfläche `http://<pi>:5050`
 
 - **Status:** Energiefluss (Netz/ZIEHL, Volleinspeiser, Smart Meter, Überschuss-WR, Haus,
   Batterie mit SoC), Regelzustand mit Begründung („Warum?“), Warnungen und Verlaufsgrafik
@@ -127,6 +127,28 @@ Meter), Ausfall durchrechnen (ohne zu schreiben).
   kleineren Wert, gemessen wird, wie lange die Einspeisung darüber liegt. Danach automatisch „Aus“.
 
 Die letzten 20 Ergebnisse stehen auf der Seite und als JSON-Download (Inbetriebnahme-Doku).
+
+## Ausprobieren auf dem PC (ohne Geräte)
+
+```bash
+pip install flask
+python demo.py              # öffnet http://localhost:5050
+python demo.py --schnell    # Zeitraffer: ein "Tag" in 2 Minuten
+python demo.py --port 5051  # falls 5050 belegt ist
+```
+
+Die Demo startet simulierte Geräte (ZIEHL, Verto, Verto Plus mit Batterie und Smart Meter) als
+Modbus-Server auf dem PC und das Programm dagegen. Sonne, Wolken und wechselnder Hausverbrauch
+mit Lastsprüngen werden simuliert, die Anlage reagiert auf die geschriebenen Grenzen. Alle
+Seiten und Tests der Weboberfläche funktionieren; an echte Wechselrichter wird nichts gesendet.
+Die eigene `config.json` wird nicht verwendet.
+
+## Webserver-Port
+
+Standard ist Port **5050** (5000 nutzt die Heizstab-Steuerung, 80 typischerweise ein anderer
+Webserver). Ist der Port belegt, **läuft die Regelung trotzdem weiter**; im Log steht eine
+Fehlermeldung und die Weboberfläche wird alle 30 s erneut gestartet. Abhilfe: `web.port` in
+`config.json` ändern und neu starten. Belegte Ports prüfen: `sudo ss -tlnp`.
 
 ## Installation (Raspberry Pi)
 

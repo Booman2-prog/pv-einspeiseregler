@@ -108,7 +108,7 @@ SCHEMA = {
         ("csv", "bool", False, None, None, "Verlauf als Tages-CSV (10-s-Werte)", ""),
     ]),
     "web": ("Zugang Weboberflaeche", [
-        ("port", "int", 5000, 1, 65535, "Port", "Aenderung wirkt nach Neustart"),
+        ("port", "int", 5050, 1, 65535, "Port", "Aenderung wirkt nach Neustart. Nicht 5000 (Heizstab-Steuerung) oder 80 (andere Webserver)"),
         ("benutzer", "text", "admin", None, None, "Benutzer", ""),
         ("passwort", "passwort", "", None, None, "Passwort", "leer lassen = unveraendert"),
     ]),

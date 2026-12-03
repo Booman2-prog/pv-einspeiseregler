@@ -617,6 +617,49 @@ def _w(v):
     return "frei" if v is None else f"{v:.0f}"
 
 
+def port_frei(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("0.0.0.0", int(port)))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def webserver(app, port):
+    try:
+        from waitress import serve  # optional, robuster als der Flask-Entwicklungsserver
+    except ImportError:
+        app.run(host="0.0.0.0", port=port, threaded=True, use_reloader=False)
+    else:
+        serve(app, host="0.0.0.0", port=port, threads=8)
+
+
+def weboberflaeche_betreiben(app, konfig, stop):
+    """Startet die Weboberflaeche. Ist der Port belegt (z. B. anderer Webserver), laeuft die
+    Regelung trotzdem weiter - die Weboberflaeche wird alle 30 s erneut versucht."""
+    gemeldet = None
+    while not stop.is_set():
+        port = int(konfig["web"]["port"])
+        if not port_frei(port):
+            if gemeldet != port:
+                log.error("Port %d ist belegt (anderes Programm/Webserver) - Weboberflaeche nicht verfuegbar. "
+                          "Die Regelung laeuft weiter. Abhilfe: 'web.port' in config.json aendern und "
+                          "neu starten. Neuer Versuch alle 30 s.", port)
+                gemeldet = port
+            stop.wait(30)
+            continue
+        log.info("Weboberflaeche: http://<ip>:%d", port)
+        try:
+            webserver(app, port)
+            return  # regulaer beendet
+        except (OSError, SystemExit) as e:
+            log.error("Weboberflaeche beendet (%s) - Regelung laeuft weiter, neuer Versuch in 30 s", e)
+            stop.wait(30)
+
+
 def main():
     import webui
     from testfunktionen import Testfunktionen
@@ -629,10 +672,9 @@ def main():
     sd_notify("READY=1")
     app = webui.erstelle_app(regler, tests)
     try:
-        from waitress import serve  # optional, robuster als der Flask-Entwicklungsserver
-        serve(app, host="0.0.0.0", port=konfig["web"]["port"], threads=8)
-    except ImportError:
-        app.run(host="0.0.0.0", port=konfig["web"]["port"], threaded=True, use_reloader=False)
+        weboberflaeche_betreiben(app, konfig, regler.stop)
+    except KeyboardInterrupt:
+        pass
     finally:
         regler.beenden()
         LOGZIEL.stoppen()

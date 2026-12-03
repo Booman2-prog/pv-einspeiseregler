@@ -92,7 +92,7 @@
     "csv": false
   },
   "web": {
-    "port": 5000,
+    "port": 5050,
     "benutzer": "admin",
     "passwort": ""
   }
