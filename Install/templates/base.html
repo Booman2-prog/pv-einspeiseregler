@@ -44,6 +44,7 @@
   <span id="modus" class="modus {{ betriebsart }}">{{ betriebsart }}</span>
 </header>
 <main>
+{% if demo %}<div class="warnung" style="font-size:1.05rem"><b>DEMO / Simulation auf diesem PC:</b> Die Geraete sind simuliert (127.0.0.1). Tests und Grenzen wirken <b>nicht</b> auf echte Wechselrichter. Fuer die echte Anlage <code>Install/regler.py</code> mit der eigenen <code>config.json</code> starten.</div>{% endif %}
 {% if ohne_passwort %}<div class="fehler">Kein Passwort gesetzt - jeder im Netzwerk kann die Anlage steuern. Bitte unter <a href="/config#web">Konfiguration</a> ein Passwort vergeben.</div>{% endif %}
 {% block inhalt %}{% endblock %}
 </main>

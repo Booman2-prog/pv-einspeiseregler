@@ -43,7 +43,10 @@ def erstelle_app(regler, tests):
 
     @app.context_processor
     def gemeinsam():
-        return {"ohne_passwort": not konfig["web"]["passwort"], "betriebsart": regler.betriebsart}
+        lokal = ("127.0.0.1", "localhost")
+        demo = any(konfig[g]["ip"] in lokal for g in ("ziehl", "volleinspeiser", "ueberschuss"))
+        return {"ohne_passwort": not konfig["web"]["passwort"] and not demo, "betriebsart": regler.betriebsart,
+                "demo": demo}
 
     def json_aktion(fn):
         @wraps(fn)

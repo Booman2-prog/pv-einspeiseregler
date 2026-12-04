@@ -35,7 +35,7 @@
     <h3 style="font-size:1rem">Leistungsbegrenzung testen</h3>
     <p>
       <select id="tb_rolle">
-        {% for r in ['ueberschuss', 'volleinspeiser'] %}<option value="{{r}}">{{ cfg[r].name }}{{ ' (gesperrt)' if not cfg[r].schreiben_erlaubt }}</option>{% endfor %}
+        {% for r in ['ueberschuss', 'volleinspeiser'] %}<option value="{{r}}">{{ cfg[r].name }} ({{ cfg[r].ip }}){{ ' (gesperrt)' if not cfg[r].schreiben_erlaubt }}</option>{% endfor %}
       </select>
       auf <input type="number" id="tb_pct" value="50" min="0" max="100" step="1" style="width:5rem"> %
       fuer <input type="number" id="tb_dauer" value="60" min="5" max="600" style="width:5rem"> s

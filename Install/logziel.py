@@ -32,6 +32,22 @@ class _UmschaltHandler(logging.Handler):
                 pass
 
 
+class _NichtBlockierend(logging.handlers.QueueHandler):
+    """Legt Meldungen nur in die Warteschlange. Ist sie voll (Konsole/Datei haengt), wird die
+    Meldung verworfen - die Regelung darf durch Logging NIE blockiert werden."""
+
+    verworfen = 0
+
+    def enqueue(self, record):
+        try:
+            self.queue.put_nowait(record)
+        except queue.Full:
+            _NichtBlockierend.verworfen += 1
+
+    def handleError(self, record):  # nie auf stderr schreiben (koennte selbst blockieren)
+        pass
+
+
 class LogZiel:
     def __init__(self):
         self.cfg = None
@@ -39,18 +55,30 @@ class LogZiel:
         self.pfad = None
         self._umschalter = _UmschaltHandler()
         self._queue = queue.Queue(10000)
-        self._listener = logging.handlers.QueueListener(self._queue, self._umschalter)
-        self._lock = threading.Lock()
-        self._letzte_pruefung = 0
-
-        log.setLevel(logging.DEBUG)
-        log.propagate = False
         konsole = logging.StreamHandler()
         konsole.setFormatter(FORMAT)
         self._konsole = konsole
-        log.addHandler(konsole)
-        log.addHandler(logging.handlers.QueueHandler(self._queue))
+        # Konsole (journalctl) UND Datei werden im Listener-Thread geschrieben, nicht im Aufrufer
+        self._listener = logging.handlers.QueueListener(self._queue, konsole, self._umschalter,
+                                                        respect_handler_level=True)
+        self._lock = threading.Lock()
+        self._letzte_pruefung = 0
+
+        handler = _NichtBlockierend(self._queue)
+        log.setLevel(logging.DEBUG)
+        log.propagate = False
+        log.handlers[:] = [handler]
+        # Zugriffslog des Webservers: nur Warnungen, ebenfalls ueber die Warteschlange
+        for name in ("werkzeug", "waitress"):
+            fremd = logging.getLogger(name)
+            fremd.setLevel(logging.WARNING)
+            fremd.propagate = False
+            fremd.handlers[:] = [handler]
         self._listener.start()
+
+    @property
+    def verworfen(self):
+        return _NichtBlockierend.verworfen
 
     def stoppen(self):
         self._listener.stop()

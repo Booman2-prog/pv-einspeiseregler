@@ -559,6 +559,9 @@ class Regler:
                 warnungen.append(f"{cfg[r]['name']}: {self.fremd[r]}")
             if self.schreibfehler[r]:
                 warnungen.append(f"{cfg[r]['name']}: Schreiben fehlgeschlagen: {self.schreibfehler[r]}")
+        if LOGZIEL.verworfen:
+            warnungen.append(f"{LOGZIEL.verworfen} Log-Meldungen verworfen (Konsole/Logdatei blockiert) - "
+                             "die Regelung laeuft unabhaengig davon weiter")
         if self.steuerbox_aktiv:
             warnungen.append("Steuerbox des Netzbetreibers aktiv - keine Erhoehung")
         if self.steuerbox.fehler and cfg["steuerbox"]["aktiv"]:

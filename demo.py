@@ -101,7 +101,23 @@ class DemoAnlage:
             time.sleep(dt)
 
 
+def quickedit_aus():
+    """Windows: Klick ins Konsolenfenster ("Markieren") haelt sonst jede Ausgabe an."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.GetStdHandle(-10)
+        modus = ctypes.c_uint32()
+        if k.GetConsoleMode(h, ctypes.byref(modus)):
+            k.SetConsoleMode(h, (modus.value & ~0x0040) | 0x0080)  # QUICK_EDIT aus, EXTENDED_FLAGS an
+    except Exception:
+        pass
+
+
 def main():
+    quickedit_aus()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=5050)
     ap.add_argument("--schnell", action="store_true", help="Zeitraffer: ein Tag in 2 Minuten")
