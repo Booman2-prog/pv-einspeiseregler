@@ -375,6 +375,14 @@ class Wechselrichter:
         return {"conn": r[0], "pct": pct, "wintms": r[2], "rvrttms": r[3], "rmptms": r[4], "ena": r[5],
                 "grenze_w": pct / 100 * self.bezugsleistung() if r[5] == 1 else None}
 
+    def lese_status_122(self):
+        """Model 122: StActCtl (Bit 0 = Leistungsbegrenzung FixedW im WR aktiv). None, wenn nicht vorhanden."""
+        if 122 not in self.models:
+            return None
+        r = self.client.lese(self.unit, self.models[122][0], 37)
+        akt = u32(r[35], r[36])
+        return {"StActCtl": akt, "begrenzung_aktiv": bool(akt & 0x1), "PVConn": r[2], "StorConn": r[3]}
+
     def schreibe_pct(self, pct, rvrt_s=0):
         """Schreibt die Begrenzung (Zeitfenster und Rampe 0 = sofort). Rueckgabe: Dauer in ms."""
         if not self.cfg.get("schreiben_erlaubt", False):

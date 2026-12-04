@@ -51,7 +51,7 @@ class Umgebung:
     def _anlage(self):
         """GEN24 folgt seiner Grenze, Smart Meter und ZIEHL rechnen mit."""
         while self.anlage_laeuft:
-            g = self.gen24.grenze_w()
+            g = None if getattr(self, "ignoriert_grenze", False) else self.gen24.grenze_w()
             p_ue = self.pv_ue if g is None else min(self.pv_ue, g)
             self.gen24.set_p_ac(p_ue)
             self.gen24.set_meter_bezug(self.haus - p_ue)
@@ -160,6 +160,17 @@ def test_schreibtest_begrenzung_gen24(umg):
     assert e["reaktionszeit_s"] is not None and e["p_min_w"] <= 3000 + 120
     assert umg.gen24.steuerung() == {"pct": 100, "ena": 0, "rvrt": 0}
     assert umg.regler.test_aktiv is None
+
+
+def test_schreibtest_angenommen_aber_ohne_wirkung(umg):
+    """Wie am echten GEN24 beobachtet: Wert wird uebernommen, die Leistung aendert sich nicht."""
+    umg.ignoriert_grenze = True
+    umg.regler.setze_betriebsart("aus", umg.tests)
+    umg.tests.begrenzung_starten("ueberschuss", 0, 5)
+    assert warte(lambda: umg.tests.laufend is None, 10)
+    e = umg.tests.ergebnisse[0]
+    assert e["angenommen"] and e["wirkung"] is False and not e["ok"]
+    assert "KEINE Wirkung" in e["fehler"] and e["zurueckgesetzt"]
 
 
 def test_schreibtest_abbruch_stellt_wieder_her(umg):

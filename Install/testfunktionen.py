@@ -208,6 +208,11 @@ class Testfunktionen:
             rueck = geraet.lese_steuerung()
             erg["zurueckgelesen"] = rueck
             erg["angenommen"] = rueck["ena"] == 1 and abs(rueck["pct"] - pct) < 0.5
+            try:
+                time.sleep(0.5)
+                erg["wr_meldet_begrenzung"] = (geraet.lese_status_122() or {}).get("begrenzung_aktiv")
+            except Exception as e:
+                erg["wr_meldet_begrenzung"] = f"nicht lesbar: {e}"
             lauf["meldung"] = "laeuft"
             reaktion = None
             p_min = vorher["p_ac"]
@@ -238,7 +243,22 @@ class Testfunktionen:
                 erg["gesamt_reaktion_s"] = round(gesamt, 1)
                 erg["k3_kuerzeste_s"] = k3
                 erg["schneller_als_k3"] = gesamt < k3
-            erg["ok"] = erg["angenommen"]
+            sichtbar = erg["p_vorher_w"] > grenze_w + toleranz
+            erg["wirkung"] = (reaktion is not None) if sichtbar else None
+            if not erg["angenommen"]:
+                erg["ok"] = False
+                erg["fehler"] = "Wert nicht uebernommen (Rueckgelesen weicht ab)"
+            elif sichtbar and reaktion is None:
+                erg["ok"] = False
+                erg["fehler"] = ("Befehl angenommen" + (" und vom WR als aktiv gemeldet (StActCtl)"
+                                 if erg.get("wr_meldet_begrenzung") is True else "")
+                                 + ", aber KEINE Wirkung auf die AC-Leistung")
+                erg["ursache"] = ("Moegliche Ursachen: Steuerungsprioritaeten am WR, eine andere Regelung "
+                                  "(z. B. 'Steuerung weiterer Wechselrichter' / dynamische Einspeisebegrenzung) "
+                                  "uebersteuert, Firmware wendet die Modbus-Grenze nicht auf die eigene "
+                                  "AC-Leistung an. Test bei mehr PV wiederholen.")
+            else:
+                erg["ok"] = True
         except Exception as e:
             erg.update(ok=False, fehler=str(e))
         finally:
