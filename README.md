@@ -153,22 +153,18 @@ Fehlermeldung und die Weboberfläche wird alle 30 s erneut gestartet. Abhilfe: `
 ## Installation (Raspberry Pi)
 
 ```bash
-sudo apt install git python3-flask python3-waitress
+sudo apt update && sudo apt install -y git
 cd ~
 git clone https://github.com/Booman2-prog/pv-einspeiseregler.git
-cd ~/pv-einspeiseregler/Install
-cp config.example.json config.json      # oder später über die Weboberfläche
-sudo cp einspeiseregler.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now einspeiseregler
-systemctl status einspeiseregler        # "active (running)"
+cd ~/pv-einspeiseregler
+bash install.sh
 ```
 
-Der Dienst geht von Benutzer `homeserver` und `/home/homeserver/pv-einspeiseregler` aus – bei
-Bedarf in `einspeiseregler.service` anpassen. Für den Steuerbox-Eingang muss der Benutzer in der
-Gruppe `gpio` sein.
+`install.sh` installiert die Pakete, legt `config.json` aus der Vorlage an (eine vorhandene
+bleibt unverändert), richtet den systemd-Dienst für den **aktuellen Benutzer und Ordner** ein und
+startet ihn. Danach `http://<pi>:5050` öffnen und zuerst ein Passwort setzen.
 
-**Update:** `cd ~/pv-einspeiseregler && git pull && sudo systemctl restart einspeiseregler`
+**Update:** `cd ~/pv-einspeiseregler && git pull && bash install.sh`
 
 | Aufgabe | Befehl |
 |---|---|
